@@ -1,7 +1,7 @@
 import SwiftUI
 import PhotosUI
 import PDFKit
-
+import ReceiptParsing
 @MainActor
 @Observable
 class ScannerViewModel {

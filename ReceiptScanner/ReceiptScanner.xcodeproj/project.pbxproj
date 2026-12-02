@@ -6,6 +6,15 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		9258DAE730B3E20300107111 /* ReceiptParsing in Frameworks */ = {isa = PBXBuildFile; productRef = 9258DAE630B3E20300107111 /* ReceiptParsing */; };
+		9258DAE930B539C100107111 /* index.html in Resources */ = {isa = PBXBuildFile; fileRef = 9258DAE830B539C100107111 /* index.html */; };
+		9258DAEB30B539C400107111 /* script.js in Resources */ = {isa = PBXBuildFile; fileRef = 9258DAEA30B539C400107111 /* script.js */; };
+		9258DAED30B539C600107111 /* README.md in Resources */ = {isa = PBXBuildFile; fileRef = 9258DAEC30B539C600107111 /* README.md */; };
+		9258DAEF30B539C700107111 /* .gitignore in Resources */ = {isa = PBXBuildFile; fileRef = 9258DAEE30B539C700107111 /* .gitignore */; };
+		9258DAF130B539D600107111 /* styles.css in Resources */ = {isa = PBXBuildFile; fileRef = 9258DAF030B539D600107111 /* styles.css */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
 		9225C29D2FD3F70B009DF74D /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -28,6 +37,11 @@
 		9225C28F2FD3F70A009DF74D /* ReceiptScanner.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ReceiptScanner.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		9225C29C2FD3F70B009DF74D /* ReceiptScannerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ReceiptScannerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		9225C2A62FD3F70B009DF74D /* ReceiptScannerUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ReceiptScannerUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		9258DAE830B539C100107111 /* index.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = index.html; sourceTree = "<group>"; };
+		9258DAEA30B539C400107111 /* script.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = script.js; sourceTree = "<group>"; };
+		9258DAEC30B539C600107111 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
+		9258DAEE30B539C700107111 /* .gitignore */ = {isa = PBXFileReference; lastKnownFileType = text; path = .gitignore; sourceTree = "<group>"; };
+		9258DAF030B539D600107111 /* styles.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = styles.css; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -53,6 +67,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				9258DAE730B3E20300107111 /* ReceiptParsing in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -80,6 +95,12 @@
 				9225C2912FD3F70A009DF74D /* ReceiptScanner */,
 				9225C29F2FD3F70B009DF74D /* ReceiptScannerTests */,
 				9225C2A92FD3F70B009DF74D /* ReceiptScannerUITests */,
+				9258DAE530B3E20300107111 /* Frameworks */,
+				9258DAE830B539C100107111 /* index.html */,
+				9258DAEA30B539C400107111 /* script.js */,
+				9258DAEC30B539C600107111 /* README.md */,
+				9258DAEE30B539C700107111 /* .gitignore */,
+				9258DAF030B539D600107111 /* styles.css */,
 				9225C2902FD3F70A009DF74D /* Products */,
 			);
 			sourceTree = "<group>";
@@ -92,6 +113,13 @@
 				9225C2A62FD3F70B009DF74D /* ReceiptScannerUITests.xctest */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		9258DAE530B3E20300107111 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			name = Frameworks;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -114,6 +142,7 @@
 			);
 			name = ReceiptScanner;
 			packageProductDependencies = (
+				9258DAE630B3E20300107111 /* ReceiptParsing */,
 			);
 			productName = ReceiptScanner;
 			productReference = 9225C28F2FD3F70A009DF74D /* ReceiptScanner.app */;
@@ -198,6 +227,7 @@
 			mainGroup = 9225C2862FD3F70A009DF74D;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
+				9258DAE430B3DD5F00107111 /* XCLocalSwiftPackageReference "ReceiptParser" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 9225C2902FD3F70A009DF74D /* Products */;
@@ -216,6 +246,11 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				9258DAEF30B539C700107111 /* .gitignore in Resources */,
+				9258DAEB30B539C400107111 /* script.js in Resources */,
+				9258DAF130B539D600107111 /* styles.css in Resources */,
+				9258DAED30B539C600107111 /* README.md in Resources */,
+				9258DAE930B539C100107111 /* index.html in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -619,6 +654,21 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		9258DAE430B3DD5F00107111 /* XCLocalSwiftPackageReference "ReceiptParser" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ReceiptParser;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		9258DAE630B3E20300107111 /* ReceiptParsing */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 9258DAE430B3DD5F00107111 /* XCLocalSwiftPackageReference "ReceiptParser" */;
+			productName = ReceiptParsing;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 9225C2872FD3F70A009DF74D /* Project object */;
 }

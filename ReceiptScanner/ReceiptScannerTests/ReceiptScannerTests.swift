@@ -2,6 +2,7 @@ import XCTest
 @testable import ReceiptScanner
 import UIKit
 import PDFKit
+internal import ReceiptParsing
 
 @MainActor
 final class ReceiptScannerTests: XCTestCase {

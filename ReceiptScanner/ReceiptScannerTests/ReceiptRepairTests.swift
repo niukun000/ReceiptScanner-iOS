@@ -1,6 +1,7 @@
 import XCTest
 import UIKit
 import FoundationModels
+internal import ReceiptParsing
 @testable import ReceiptScanner
 
 /// Stands in for the on-device model: returns canned moves (or an error) and

@@ -1,6 +1,7 @@
 import XCTest
 @testable import ReceiptScanner
 import UIKit
+internal import ReceiptParsing
 
 /// Lets tests control OCR results instantly instead of running real Vision
 /// requests. `gate` optionally blocks `scan` until released, so tests can

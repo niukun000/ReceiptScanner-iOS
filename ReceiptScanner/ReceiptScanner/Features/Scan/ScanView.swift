@@ -1,6 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 import SwiftData
+import ReceiptParsing
 
 extension Color {
     // Darker than systemBlue so white text clears 4.5:1 contrast outright,

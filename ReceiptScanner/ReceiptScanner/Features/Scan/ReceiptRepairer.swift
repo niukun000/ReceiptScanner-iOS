@@ -1,5 +1,7 @@
 import Foundation
 import FoundationModels
+import ReceiptParsing
+
 
 /// One instruction to move a price that OCR placed on the wrong line onto the
 /// line of the item it belongs to. Line numbers index `TextRow`s, which are

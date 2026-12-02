@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Your Name — Personal Website</title>
+  <meta name="description" content="Personal website and portfolio of Your Name.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#">Your Name</a>
+      <nav class="nav">
+        <a href="#about">About</a>
+        <a href="#projects">Projects</a>
+        <a href="#contact">Contact</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container">
+        <h1>Hi, I’m <span class="accent">Your Name</span>.</h1>
+        <p class="lede">I build apps and experiences focused on simplicity, performance, and great design.</p>
+        <div class="cta-row">
+          <a class="button primary" href="#projects">View Projects</a>
+          <a class="button" href="#contact">Get in touch</a>
+        </div>
+      </div>
+    </section>
+
+    <section id="about" class="section">
+      <div class="container two-col">
+        <div>
+          <h2>About</h2>
+          <p>Write a short bio here. Mention what you do, what you’re passionate about, and what you’re looking for.</p>
+          <ul class="facts">
+            <li>Location: Your City</li>
+            <li>Focus: iOS, Swift, SwiftUI</li>
+            <li>Interests: Design systems, performance, accessibility</li>
+          </ul>
+        </div>
+        <div>
+          <img class="portrait" src="assets/portrait.jpg" alt="Portrait of Your Name" />
+        </div>
+      </div>
+    </section>
+
+    <section id="projects" class="section alt">
+      <div class="container">
+        <h2>Projects</h2>
+        <div class="grid">
+          <article class="card">
+            <h3>Project One</h3>
+            <p>Brief description of what it is, what you did, and what impact it had.</p>
+            <a class="button small" href="#">View</a>
+          </article>
+          <article class="card">
+            <h3>Project Two</h3>
+            <p>Brief description of what it is, what you did, and what impact it had.</p>
+            <a class="button small" href="#">View</a>
+          </article>
+          <article class="card">
+            <h3>Project Three</h3>
+            <p>Brief description of what it is, what you did, and what impact it had.</p>
+            <a class="button small" href="#">View</a>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="contact" class="section">
+      <div class="container">
+        <h2>Contact</h2>
+        <p>Want to collaborate or just say hello? Reach out at <a href="mailto:you@example.com">you@example.com</a> or find me on the links below.</p>
+        <div class="socials">
+          <a href="https://github.com/yourusername" aria-label="GitHub">GitHub</a>
+          <a href="https://www.linkedin.com/in/yourusername/" aria-label="LinkedIn">LinkedIn</a>
+          <a href="https://twitter.com/yourusername" aria-label="Twitter">Twitter</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <p>© <span id="year"></span> Your Name. All rights reserved.</p>
+    </div>
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+</html>

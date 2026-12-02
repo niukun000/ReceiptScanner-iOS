@@ -1,4 +1,6 @@
 import UIKit
+import ReceiptParsing
+
 @preconcurrency import Vision
 
 enum ScannerError: Error {
