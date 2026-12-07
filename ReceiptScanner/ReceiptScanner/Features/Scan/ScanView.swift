@@ -3,88 +3,108 @@ import UniformTypeIdentifiers
 import SwiftData
 import ReceiptParsing
 
-extension Color {
-    // Darker than systemBlue so white text clears 4.5:1 contrast outright,
-    // rather than relying on bold/large-text's lower 3:1 threshold.
-    static let scanPrimaryAction = Color(red: 0, green: 90.0 / 255, blue: 200.0 / 255)
-}
-
 struct ScanView: View {
     @State private var viewModel = ScannerViewModel()
     @State private var isFileImporterPresented = false
     @State private var isCameraPresented = false
-    @State private var dragIndex: Int?
-    @State private var dragOffset: CGFloat = 0
     @Environment(\.modelContext) private var modelContext
-    
-    var body: some View {
-        VStack(spacing: 20) {
-            if let img = viewModel.selectedImage {
-                Image(uiImage: img).resizable().scaledToFit().frame(height: 200).cornerRadius(12).padding()
-            } else {
-                VStack(spacing: 12) {
-                    Image(systemName: "doc.text.viewfinder").font(.system(size: 60)).foregroundStyle(.secondary)
-                    Text("Ready to Scan").font(.headline)
-                }.padding(.vertical, 40)
-            }
-            
-            VStack(spacing: 12) {
-                // Plain tappable views, not Button: on this OS, Button (any
-                // style) renders its fill through an automatic translucent
-                // material that washes out in Dark Mode, which fails contrast
-                // regardless of the color passed in. A plain view + tap
-                // gesture keeps the fill exactly the color we specify.
-                Label("Scan Document", systemImage: "doc.viewfinder")
-                    .font(.headline)
-                    .foregroundStyle(.white)
-                    .padding()
-                    .frame(maxWidth: .infinity)
-                    .background(Color.scanPrimaryAction, in: RoundedRectangle(cornerRadius: 12))
-                    .contentShape(RoundedRectangle(cornerRadius: 12))
-                    .onTapGesture {
-                        guard !viewModel.isScanning else { return }
-                        isCameraPresented = true
-                    }
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityLabel("Scan Document")
 
-                Label("Select PDF from Files", systemImage: "doc.badge.plus")
-                    .font(.subheadline)
-                    .foregroundStyle(.primary)
-                    .padding(.vertical, 10)
-                    .frame(maxWidth: .infinity)
-                    .background(Color(.systemGray5), in: RoundedRectangle(cornerRadius: 10))
-                    .contentShape(RoundedRectangle(cornerRadius: 10))
-                    .onTapGesture {
-                        guard !viewModel.isScanning else { return }
-                        isFileImporterPresented = true
-                    }
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityLabel("Select PDF from Files")
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 20) {
+                hero
+                actions
+                howItWorks
             }
-            .padding(.horizontal)
-            // Prevent overlapping scans: the view model also guards (the taps
-            // above are no-ops while scanning), but dimming makes the state
-            // visible to the user. Plain views + onTapGesture don't respond to
-            // .disabled(), unlike Button, so this is done explicitly.
-            .opacity(viewModel.isScanning ? 0.4 : 1.0)
-            .fileImporter(
-                isPresented: $isFileImporterPresented,
-                allowedContentTypes: [.pdf],
-                allowsMultipleSelection: false
-            ) { result in
-                switch result {
-                case .success(let urls):
-                    guard let url = urls.first else { return }
-                    if url.startAccessingSecurityScopedResource() {
-                        defer { url.stopAccessingSecurityScopedResource() }
-                        if let data = try? Data(contentsOf: url) {
-                            viewModel.processPDF(data: data)
-                        }
-                    }
-                case .failure(let error):
-                    viewModel.errorMessage = error.localizedDescription
-                }
+            .padding()
+        }
+        .background(Color(.systemGroupedBackground))
+        .navigationTitle("Scan")
+        .overlay {
+            if viewModel.isScanning { scanningCard }
+        }
+        .animation(.easeInOut(duration: 0.2), value: viewModel.isScanning)
+        .navigationDestination(isPresented: isReviewPresented) {
+            ReceiptReviewView(
+                viewModel: viewModel,
+                onSave: saveReceipt,
+                onRetake: retake
+            )
+        }
+        .fileImporter(
+            isPresented: $isFileImporterPresented,
+            allowedContentTypes: [.pdf],
+            allowsMultipleSelection: false
+        ) { result in
+            switch result {
+            case .success(let urls):
+                if let url = urls.first { viewModel.importPDF(from: url) }
+            case .failure(let error):
+                viewModel.errorMessage = error.localizedDescription
+            }
+        }
+        .alert("Scan Failed", isPresented: Binding(
+            get: { viewModel.errorMessage != nil && viewModel.parsedReceipt == nil },
+            set: { if !$0 { viewModel.errorMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(viewModel.errorMessage ?? "")
+        }
+        .sheet(isPresented: $isCameraPresented) {
+            CameraScannerView(isPresented: $isCameraPresented) { capturedImage in
+                viewModel.processImage(capturedImage)
+            } didFinishWithError: { error in
+                viewModel.errorMessage = error.localizedDescription
+            }
+            .ignoresSafeArea()
+        }
+    }
+
+    // Leaving the review screen (Discard, or Save completing) clears the scan.
+    private var isReviewPresented: Binding<Bool> {
+        Binding(
+            get: { viewModel.parsedReceipt != nil && !viewModel.isScanning },
+            set: { if !$0 { viewModel.reset() } }
+        )
+    }
+
+    // MARK: - Sections
+
+    private var hero: some View {
+        HStack(spacing: 16) {
+            Image(systemName: "doc.text.viewfinder")
+                .font(.system(size: 34, weight: .regular))
+                .foregroundStyle(Color.scanPrimaryAction)
+                .padding(14)
+                .background(Color.scanPrimaryAction.opacity(0.1), in: Circle())
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Scan a Receipt")
+                    .font(.title3.bold())
+                // Not .secondary: gray subheadline on the card fails the
+                // contrast audit.
+                Text("Read and checked entirely on your device.")
+                    .font(.subheadline)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(18)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+
+    private var actions: some View {
+        VStack(spacing: 12) {
+            // Plain tappable views, not Button: on this OS, Button (any
+            // style) renders its fill through an automatic translucent
+            // material that washes out in Dark Mode, which fails contrast
+            // regardless of the color passed in. A plain view + tap
+            // gesture keeps the fill exactly the color we specify.
+            ActionTile(title: "Scan Document", systemImage: "camera.viewfinder", isPrimary: true) {
+                isCameraPresented = true
+            }
+            ActionTile(title: "Select PDF from Files", systemImage: "doc.badge.plus", isPrimary: false) {
+                isFileImporterPresented = true
             }
 
             #if DEBUG
@@ -104,196 +124,57 @@ struct ScanView: View {
                 .accessibilityIdentifier("feedTestPDFButton")
             }
             #endif
+        }
+        // Plain views + onTapGesture don't respond to .disabled(), unlike
+        // Button, so scanning state is applied explicitly.
+        .allowsHitTesting(!viewModel.isScanning)
+        .opacity(viewModel.isScanning ? 0.4 : 1.0)
+    }
 
-            if viewModel.isScanning {
-                VStack(spacing: 12) {
-                    ProgressView("Analyzing...")
-                    Button(role: .cancel) {
-                        viewModel.cancelScan()
-                    } label: {
-                        Text("Cancel").foregroundStyle(.primary)
-                    }
-                    .buttonStyle(.bordered)
-                    .accessibilityIdentifier("cancelScanButton")
+    private var howItWorks: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("How it works").font(.headline)
+            StepRow(systemImage: "text.viewfinder", title: "Recognize", detail: "Text is grouped into rows, even on skewed photos.")
+            StepRow(systemImage: "checkmark.seal", title: "Verify", detail: "Item prices are checked against the subtotal.")
+            StepRow(systemImage: "hand.tap", title: "Fix", detail: "Tap a wrong price to pick one from nearby rows.")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+
+    private var scanningCard: some View {
+        ZStack {
+            Color.black.opacity(0.2).ignoresSafeArea()
+            VStack(spacing: 16) {
+                ProgressView().controlSize(.large)
+                Text("Reading receipt…").font(.headline)
+                Button(role: .cancel) {
+                    viewModel.cancelScan()
+                } label: {
+                    Text("Cancel").foregroundStyle(.primary)
                 }
-                .padding()
-            } else if let parsed = viewModel.parsedReceipt {
-                List {
-                    Section("Review") {
-                        LabeledContent("Store", value: parsed.storeName ?? "Unknown")
-                        if let date = parsed.date { LabeledContent("Date", value: date.formatted(date: .abbreviated, time: .omitted)) }
-                        if let sub = parsed.subtotal { LabeledContent("Subtotal", value: String(format: "$%.2f", sub)) }
-                        if let total = parsed.total { LabeledContent("Total", value: String(format: "$%.2f", total)).font(.headline) }
-                        
-                        if let warning = parsed.validationWarning {
-                            Text(warning).font(.caption).foregroundColor(.red).listRowBackground(Color.red.opacity(0.1))
-                        }
-
-                        if parsed.wasAIRepaired {
-                            Label("Some prices were moved to the correct items automatically. Please double-check them.", systemImage: "wand.and.stars")
-                                .font(.caption).foregroundStyle(.orange)
-                        }
-
-                        if viewModel.isRepairing {
-                            HStack {
-                                ProgressView().controlSize(.small)
-                                Text("Checking mismatch against raw text…").font(.caption).foregroundStyle(.secondary)
-                                Spacer()
-                                Button(role: .cancel) {
-                                    viewModel.cancelScan()
-                                } label: {
-                                    Text("Cancel").font(.caption).foregroundStyle(.primary)
-                                }
-                                .buttonStyle(.bordered)
-                                .controlSize(.small)
-                                .accessibilityIdentifier("cancelRepairButton")
-                            }
-                        }
-
-                        Button { saveReceipt(parsed) } label: {
-                            Label("Save to History", systemImage: "checkmark.circle.fill").font(.headline).frame(maxWidth: .infinity)
-                        }.buttonStyle(.borderedProminent).listRowBackground(Color.clear)
-                    }
-                    
-                    Section("Raw Recognized Text") {
-                        Text(viewModel.recognizedText)
-                            .font(.system(.caption, design: .monospaced))
-                            .foregroundColor(.secondary)
-                            .padding(.vertical, 4)
-                    }
-                    
-                    if !parsed.items.isEmpty {
-                        Section("Items") {
-                            Text("If a price landed on the wrong item, drag it up or down to shift it onto the right row.")
-                                .font(.caption).foregroundStyle(.secondary)
-
-                            ForEach(Array(parsed.items.enumerated()), id: \.element.id) { index, item in
-                                VStack(alignment: .leading, spacing: 4) {
-                                    HStack {
-                                        VStack(alignment: .leading) {
-                                            Text(item.name)
-                                            if let num = item.itemNumber { Text(num).font(.caption).foregroundStyle(.secondary) }
-                                        }
-                                        Spacer()
-                                        Text(String(format: "$%.2f", item.price))
-                                            .foregroundColor(item.confidence < 0.8 ? .orange : .primary)
-                                            .padding(.vertical, 4).padding(.horizontal, 8)
-                                            .background(dragIndex == index ? Color.accentColor.opacity(0.15) : Color.clear)
-                                            .cornerRadius(6)
-                                            .offset(y: dragIndex == index ? dragOffset : 0)
-                                            .gesture(
-                                                DragGesture()
-                                                    .onChanged { value in
-                                                        dragIndex = index
-                                                        dragOffset = value.translation.height
-                                                    }
-                                                    .onEnded { value in
-                                                        let threshold: CGFloat = 24
-                                                        withAnimation(.spring(response: 0.3)) {
-                                                            if value.translation.height > threshold {
-                                                                viewModel.shiftPrice(at: index, down: true)
-                                                            } else if value.translation.height < -threshold {
-                                                                viewModel.shiftPrice(at: index, down: false)
-                                                            }
-                                                            dragIndex = nil
-                                                            dragOffset = 0
-                                                        }
-                                                    }
-                                            )
-                                    }
-
-                                    if let disc = item.discount {
-                                        HStack {
-                                            Text("  └ Discount").font(.caption).italic().foregroundStyle(.secondary)
-                                            Spacer()
-                                            Text(String(format: "-$%.2f", abs(disc))).font(.caption).italic().foregroundStyle(.secondary)
-                                        }
-                                    }
-                                }
-                                .swipeActions {
-                                    Button(role: .destructive) {
-                                        viewModel.removeItem(id: item.id)
-                                    } label: {
-                                        Label("Remove", systemImage: "trash")
-                                    }
-                                }
-                            }
-                            
-                            if let diff = parsed.difference, abs(diff) > 0.01 {
-                                HStack {
-                                    Label("Correction Needed", systemImage: "plus.forwardslash.minus")
-                                        .font(.subheadline).bold().foregroundColor(.red)
-                                    Spacer()
-                                    Text(String(format: "$%.2f", diff))
-                                        .font(.subheadline).bold().foregroundColor(.red)
-                                }
-                                .padding(.vertical, 4)
-                                .listRowBackground(Color.red.opacity(0.05))
-                            }
-                            
-                            // Summary Section under items
-                            if parsed.subtotal != nil || parsed.tax != nil || parsed.total != nil {
-                                Divider()
-                                
-                                if let sub = parsed.subtotal {
-                                    HStack {
-                                        Text("Subtotal").foregroundStyle(.secondary)
-                                        Spacer()
-                                        Text(String(format: "$%.2f", sub)).foregroundStyle(.secondary)
-                                    }
-                                }
-                                
-                                if let tax = parsed.tax {
-                                    HStack {
-                                        Text("Tax").foregroundStyle(.secondary)
-                                        Spacer()
-                                        Text(String(format: "$%.2f", tax)).foregroundStyle(.secondary)
-                                    }
-                                }
-                                
-                                if let total = parsed.total {
-                                    HStack {
-                                        Text("Total").bold()
-                                        Spacer()
-                                        Text(String(format: "$%.2f", total)).bold()
-                                    }
-                                    .padding(.top, 4)
-                                }
-                            }
-                        }
-                    }
-                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("cancelScanButton")
             }
+            .padding(28)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
-        .navigationTitle("New Scan")
-        .alert("Scan Failed", isPresented: Binding(
-            get: { viewModel.errorMessage != nil },
-            set: { if !$0 { viewModel.errorMessage = nil } }
-        )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(viewModel.errorMessage ?? "")
-        }
-        .alert("Receipt Still Doesn't Match", isPresented: $viewModel.mismatchUnresolved) {
-            Button("Save Anyway") {
-                if let parsed = viewModel.parsedReceipt { saveReceipt(parsed) }
-            }
-            Button("Retake Photo") {
-                viewModel.reset()
-                isCameraPresented = true
-            }
-        } message: {
-            Text("The on-device model couldn't reconcile the items with the printed subtotal. Save it as-is, or retake the picture for a cleaner scan.")
-        }
-        .sheet(isPresented: $isCameraPresented) {
-            CameraScannerView(isPresented: $isCameraPresented) { capturedImage in
-                viewModel.processImage(capturedImage)
-            } didFinishWithError: { error in
-                viewModel.errorMessage = error.localizedDescription
-            }
+        .transition(.opacity)
+    }
+
+    // MARK: - Actions
+
+    private func retake() {
+        viewModel.reset()
+        // Let the review screen finish popping before presenting the
+        // camera, or the sheet presentation is dropped mid-transition.
+        Task {
+            try? await Task.sleep(for: .milliseconds(500))
+            isCameraPresented = true
         }
     }
-    
+
     private func saveReceipt(_ parsed: ParsedReceipt) {
         let newReceipt = Receipt(storeName: parsed.storeName, receiptDate: parsed.date, subtotal: parsed.subtotal, total: parsed.total, tax: parsed.tax, rawText: viewModel.recognizedText)
         // Insert before wiring the relationship so items are registered with
@@ -307,7 +188,55 @@ struct ScanView: View {
             try modelContext.save()
             viewModel.reset()
         } catch {
+            modelContext.rollback()
             viewModel.errorMessage = "Could not save receipt: \(error.localizedDescription)"
         }
+    }
+}
+
+private struct ActionTile: View {
+    let title: String
+    let systemImage: String
+    let isPrimary: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Label(title, systemImage: systemImage)
+            .font(isPrimary ? .headline : .body.weight(.medium))
+            .foregroundStyle(isPrimary ? Color.white : Color.primary)
+            .frame(maxWidth: .infinity, minHeight: isPrimary ? 54 : 48)
+            .background(
+                isPrimary ? Color.scanPrimaryAction : Color(.secondarySystemGroupedBackground),
+                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .onTapGesture(perform: action)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(title)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { action() }
+    }
+}
+
+private struct StepRow: View {
+    let systemImage: String
+    let title: String
+    let detail: String
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            Image(systemName: systemImage)
+                .font(.title3)
+                .foregroundStyle(Color.scanPrimaryAction)
+                .frame(width: 28)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.subheadline.weight(.semibold))
+                // Primary rather than .secondary: gray subheadline text on the
+                // grouped card background fails the contrast audit.
+                Text(detail).font(.subheadline)
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 }

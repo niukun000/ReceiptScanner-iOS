@@ -445,6 +445,28 @@ final class ReceiptRepairTests: XCTestCase {
         XCTAssertFalse(parsed.wasAIRepaired, "The late-arriving repair must not apply after cancellation.")
     }
 
+    func testResetDuringRepairDoesNotBlockTheNextScansRepair() async throws {
+        let repairer = FakeReceiptRepairer(moves: shiftFix, gated: true)
+        let viewModel = makeViewModel(rows: shiftedRows, repairer: repairer)
+
+        viewModel.processImage(makeImage())
+        await viewModel.currentTask?.value
+        XCTAssertTrue(viewModel.isRepairing)
+
+        viewModel.reset()
+        XCTAssertFalse(viewModel.isRepairing)
+        await repairer.release()
+        await viewModel.repairTask?.value
+
+        viewModel.processImage(makeImage())
+        await viewModel.currentTask?.value
+        await viewModel.repairTask?.value
+
+        let calls = await repairer.callCount
+        XCTAssertEqual(calls, 2, "The second scan must get its own repair attempt.")
+        XCTAssertEqual(viewModel.parsedReceipt?.wasAIRepaired, true)
+    }
+
     // MARK: - Layer 3: real on-device model (opt-in quality check)
 
     /// Skipped where Apple Intelligence isn't available. Model output varies
