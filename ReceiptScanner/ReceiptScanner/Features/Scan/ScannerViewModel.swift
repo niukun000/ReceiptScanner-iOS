@@ -1,7 +1,7 @@
 import SwiftUI
 import PhotosUI
 import PDFKit
-
+import ReceiptParsing
 @MainActor
 @Observable
 class ScannerViewModel {
@@ -44,6 +44,9 @@ class ScannerViewModel {
         recognizedText = ""
         parsedReceipt = nil
         isScanning = false
+        // The cancelled repair's own cleanup is skipped once the generation
+        // changes, so clear it here or every later repair would be blocked.
+        isRepairing = false
         errorMessage = nil
         mismatchUnresolved = false
         scannedRows = []
@@ -64,49 +67,34 @@ class ScannerViewModel {
         isRepairing = false
     }
 
-    // Corrects OCR row misalignment: slides price/discount/confidence down or up
-    // the item list starting at `index`, leaving names/SKUs in place, so a price
-    // that landed on the wrong row can be walked onto the right one.
-    func shiftPrice(at index: Int, down: Bool) {
-        guard var parsed = parsedReceipt, parsed.items.indices.contains(index) else { return }
-        parsed.items = Self.shiftedItems(parsed.items, at: index, down: down)
-        recomputeValidation(&parsed)
-        parsedReceipt = parsed
+    /// Rows whose prices are offered as replacements for the item at `index`.
+    static let nearbyPriceRadius = 2
+
+    func nearbyPriceIndices(for index: Int) -> [Int] {
+        guard let items = parsedReceipt?.items, items.indices.contains(index) else { return [] }
+        let lower = max(items.startIndex, index - Self.nearbyPriceRadius)
+        let upper = min(items.endIndex - 1, index + Self.nearbyPriceRadius)
+        return (lower...upper).filter { $0 != index }
     }
 
-    // Pure version of the same cascade, usable without mutating state — the
-    // AI-shift repair tries this experimentally in both directions and only
-    // keeps the result that resolves the subtotal, so it never has to
-    // introduce a price the model typed itself.
-    private static func shiftedItems(_ items: [ReceiptItemData], at index: Int, down: Bool) -> [ReceiptItemData] {
-        guard items.indices.contains(index) else { return items }
-        var items = items
-
-        if down {
-            var carry: (price: Double, discount: Double?, confidence: Float) = (0, nil, 0)
-            for i in index..<items.count {
-                let current = (price: items[i].price, discount: items[i].discount, confidence: items[i].confidence)
-                items[i].price = carry.price
-                items[i].discount = carry.discount
-                items[i].confidence = carry.confidence
-                carry = current
-            }
-        } else {
-            for i in index..<(items.count - 1) {
-                items[i].price = items[i + 1].price
-                items[i].discount = items[i + 1].discount
-                items[i].confidence = items[i + 1].confidence
-            }
-            items[items.count - 1] = ReceiptItemData(
-                itemNumber: items[items.count - 1].itemNumber,
-                name: items[items.count - 1].name,
-                price: 0,
-                discount: nil,
-                confidence: 0
-            )
-        }
-
-        return items
+    // Corrects OCR row misalignment by swapping the price (with its discount
+    // and confidence) between two items. Names stay in place and no value is
+    // ever created or lost, so the item sum is unchanged by a swap — only
+    // which item each price is attached to.
+    func swapPrice(at index: Int, with target: Int) {
+        guard var parsed = parsedReceipt,
+              index != target,
+              parsed.items.indices.contains(index),
+              parsed.items.indices.contains(target) else { return }
+        let moving = parsed.items[index]
+        parsed.items[index].price = parsed.items[target].price
+        parsed.items[index].discount = parsed.items[target].discount
+        parsed.items[index].confidence = parsed.items[target].confidence
+        parsed.items[target].price = moving.price
+        parsed.items[target].discount = moving.discount
+        parsed.items[target].confidence = moving.confidence
+        recomputeValidation(&parsed)
+        parsedReceipt = parsed
     }
 
     // Drops a row entirely — for leftover placeholder rows (e.g. "Unmatched Price")
@@ -180,6 +168,26 @@ class ScannerViewModel {
         }
     }
 
+    nonisolated static let noTextInImageMessage = "No text was found on this receipt. Try again in better light with the whole receipt in frame."
+    nonisolated static let noTextInPDFMessage = "No readable text was found in this PDF."
+
+    private nonisolated static func containsText(_ text: String) -> Bool {
+        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// Reads a user-picked file, which lives outside the sandbox and needs
+    /// security-scoped access for the duration of the read.
+    func importPDF(from url: URL) {
+        guard !isScanning else { return }
+        let didAccess = url.startAccessingSecurityScopedResource()
+        defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
+        do {
+            processPDF(data: try Data(contentsOf: url))
+        } catch {
+            errorMessage = "Could not open \(url.lastPathComponent): \(error.localizedDescription)"
+        }
+    }
+
     func processPDF(data: Data) {
         guard !isScanning else { return }
         scanGeneration += 1
@@ -192,7 +200,7 @@ class ScannerViewModel {
         let scanner = self.scanner
 
         currentTask = Task.detached(priority: .userInitiated) {
-            guard let pdfDocument = PDFDocument(data: data) else {
+            guard let pdfDocument = PDFDocument(data: data), pdfDocument.pageCount > 0 else {
                 await MainActor.run {
                     guard generation == self.scanGeneration else { return }
                     self.errorMessage = "Could not read PDF file."
@@ -266,6 +274,14 @@ class ScannerViewModel {
                 : nil
 
             if Task.isCancelled { return }
+            guard Self.containsText(combinedText) else {
+                await MainActor.run {
+                    guard generation == self.scanGeneration else { return }
+                    self.errorMessage = Self.noTextInPDFMessage
+                    self.isScanning = false
+                }
+                return
+            }
             let parsed = ReceiptParser.parse(rawText: combinedText, rows: combinedRows, tableItems: combinedTableItems)
             let rows = combinedRows
             let text = combinedText
@@ -299,6 +315,14 @@ class ScannerViewModel {
             do {
                 let result = try await scanner.scan(image: resized)
                 try Task.checkCancellation()
+                guard Self.containsText(result.rawText) else {
+                    await MainActor.run {
+                        guard generation == self.scanGeneration else { return }
+                        self.errorMessage = Self.noTextInImageMessage
+                        self.isScanning = false
+                    }
+                    return
+                }
                 let parsed = ReceiptParser.parse(rawText: result.rawText, rows: result.rows, tableItems: result.tableItems)
                 await MainActor.run {
                     guard generation == self.scanGeneration else { return }

@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import VisionKit
+import ReceiptParsing
 
 #if os(iOS)
 /// A SwiftUI wrapper for Apple's VisionKit Document Camera.

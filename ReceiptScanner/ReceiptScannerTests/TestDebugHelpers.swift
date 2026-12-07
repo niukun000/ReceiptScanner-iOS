@@ -1,5 +1,7 @@
 import XCTest
 import UIKit
+internal import ReceiptParsing
+
 @testable import ReceiptScanner
 
 extension XCTestCase {

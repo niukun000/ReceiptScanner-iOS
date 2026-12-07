@@ -1,6 +1,7 @@
 import XCTest
 import UIKit
 import FoundationModels
+internal import ReceiptParsing
 @testable import ReceiptScanner
 
 /// Stands in for the on-device model: returns canned moves (or an error) and
@@ -442,6 +443,28 @@ final class ReceiptRepairTests: XCTestCase {
         XCTAssertFalse(viewModel.mismatchUnresolved, "A cancelled repair isn't the same as the model failing to find a fix.")
         let parsed = try XCTUnwrap(viewModel.parsedReceipt)
         XCTAssertFalse(parsed.wasAIRepaired, "The late-arriving repair must not apply after cancellation.")
+    }
+
+    func testResetDuringRepairDoesNotBlockTheNextScansRepair() async throws {
+        let repairer = FakeReceiptRepairer(moves: shiftFix, gated: true)
+        let viewModel = makeViewModel(rows: shiftedRows, repairer: repairer)
+
+        viewModel.processImage(makeImage())
+        await viewModel.currentTask?.value
+        XCTAssertTrue(viewModel.isRepairing)
+
+        viewModel.reset()
+        XCTAssertFalse(viewModel.isRepairing)
+        await repairer.release()
+        await viewModel.repairTask?.value
+
+        viewModel.processImage(makeImage())
+        await viewModel.currentTask?.value
+        await viewModel.repairTask?.value
+
+        let calls = await repairer.callCount
+        XCTAssertEqual(calls, 2, "The second scan must get its own repair attempt.")
+        XCTAssertEqual(viewModel.parsedReceipt?.wasAIRepaired, true)
     }
 
     // MARK: - Layer 3: real on-device model (opt-in quality check)

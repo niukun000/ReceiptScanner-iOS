@@ -1,0 +1,9 @@
+# OS
+.DS_Store
+
+# Node/Tooling (optional if you add tooling later)
+node_modules/
+dist/
+.cache/
+.env
+Temp.swift

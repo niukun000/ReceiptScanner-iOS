@@ -27,6 +27,31 @@ final class Receipt {
     }
 }
 
+extension Receipt {
+    /// The printed total, or the item sum (net of discounts) when none was read.
+    var amount: Double {
+        total ?? items.reduce(0) { $0 + $1.price + ($1.discount ?? 0) }
+    }
+
+    /// The date printed on the receipt, or the scan date when none was read.
+    var displayDate: Date { receiptDate ?? scanDate }
+
+    var plainTextSummary: String {
+        var lines = [storeName ?? "Receipt", displayDate.formatted(date: .long, time: .omitted), ""]
+        for item in items.sorted(by: { $0.sortOrder < $1.sortOrder }) {
+            lines.append("\(item.name)  \(item.price.currencyText)")
+            if let discount = item.discount {
+                lines.append("  Discount  \((-abs(discount)).currencyText)")
+            }
+        }
+        lines.append("")
+        if let subtotal { lines.append("Subtotal  \(subtotal.currencyText)") }
+        if let tax { lines.append("Tax  \(tax.currencyText)") }
+        lines.append("Total  \(amount.currencyText)")
+        return lines.joined(separator: "\n")
+    }
+}
+
 @Model
 final class ScannedItem {
     var id: UUID

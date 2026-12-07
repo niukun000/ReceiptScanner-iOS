@@ -1,6 +1,7 @@
 import XCTest
 @testable import ReceiptScanner
 import UIKit
+internal import ReceiptParsing
 
 /// Lets tests control OCR results instantly instead of running real Vision
 /// requests. `gate` optionally blocks `scan` until released, so tests can
@@ -187,22 +188,66 @@ final class ScannerViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.recognizedText, "")
     }
 
-    func testShiftPriceDownRecomputesSynthesizedTotals() {
+    private func viewModel(with items: [ReceiptItemData], subtotal: Double) -> ScannerViewModel {
+        let parsed = ParsedReceipt(storeName: nil, items: items, subtotal: subtotal, tax: nil, total: subtotal, date: nil, validationWarning: nil)
+        let viewModel = ScannerViewModel(scanner: FakeReceiptScanner(outcome: .success(ReceiptScanResult(rawText: "", rows: [], tableItems: nil))))
+        viewModel.parsedReceipt = parsed
+        return viewModel
+    }
+
+    func testSwapPriceTouchesOnlyTheTwoChosenItems() {
+        let items = [
+            ReceiptItemData(itemNumber: nil, name: "A", price: 1.00),
+            ReceiptItemData(itemNumber: nil, name: "B", price: 2.00),
+            ReceiptItemData(itemNumber: nil, name: "C", price: 3.00, discount: -0.50),
+        ]
+        let viewModel = viewModel(with: items, subtotal: 5.50)
+
+        viewModel.swapPrice(at: 0, with: 2)
+
+        let swapped = viewModel.parsedReceipt?.items
+        XCTAssertEqual(swapped?.map(\.name), ["A", "B", "C"], "Names stay put; only prices move.")
+        XCTAssertEqual(swapped?.map(\.price), [3.00, 2.00, 1.00])
+        XCTAssertEqual(swapped?[0].discount, -0.50, "A discount travels with its price.")
+        XCTAssertNil(swapped?[2].discount)
+        XCTAssertNil(viewModel.parsedReceipt?.validationWarning, "A swap never changes the item sum.")
+    }
+
+    func testSwappingTwiceRestoresTheOriginal() {
         let items = [
             ReceiptItemData(itemNumber: nil, name: "A", price: 1.00),
             ReceiptItemData(itemNumber: nil, name: "B", price: 2.00),
         ]
-        let parsed = ParsedReceipt(storeName: nil, items: items, subtotal: 3.00, tax: nil, total: 3.00, date: nil, validationWarning: nil, subtotalIsSynthesized: true, totalIsSynthesized: true)
-        let viewModel = ScannerViewModel(scanner: FakeReceiptScanner(outcome: .success(ReceiptScanResult(rawText: "", rows: [], tableItems: nil))))
-        viewModel.parsedReceipt = parsed
+        let viewModel = viewModel(with: items, subtotal: 3.00)
 
-        viewModel.shiftPrice(at: 0, down: true)
+        viewModel.swapPrice(at: 0, with: 1)
+        viewModel.swapPrice(at: 1, with: 0)
 
-        // Shifting down moves B's price onto A and zeroes the last row; the
-        // synthesized subtotal must track that new sum, not the stale one.
-        XCTAssertEqual(viewModel.parsedReceipt?.items[0].price, 0)
-        XCTAssertEqual(viewModel.parsedReceipt?.items[1].price, 1.00)
-        XCTAssertEqual(viewModel.parsedReceipt?.subtotal, 1.00)
+        XCTAssertEqual(viewModel.parsedReceipt?.items.map(\.price), [1.00, 2.00])
+    }
+
+    func testSwapPriceWithInvalidRowIsIgnored() {
+        let items = [
+            ReceiptItemData(itemNumber: nil, name: "A", price: 1.00),
+            ReceiptItemData(itemNumber: nil, name: "B", price: 2.00),
+        ]
+        let viewModel = viewModel(with: items, subtotal: 3.00)
+
+        viewModel.swapPrice(at: 0, with: -1)
+        viewModel.swapPrice(at: 1, with: 2)
+        viewModel.swapPrice(at: 1, with: 1)
+
+        XCTAssertEqual(viewModel.parsedReceipt?.items.map(\.price), [1.00, 2.00])
+    }
+
+    func testNearbyPricesAreTheRowsWithinTheRadiusClampedToTheList() {
+        let items = (0..<6).map { ReceiptItemData(itemNumber: nil, name: "\($0)", price: Double($0)) }
+        let viewModel = viewModel(with: items, subtotal: 15.00)
+
+        XCTAssertEqual(viewModel.nearbyPriceIndices(for: 0), [1, 2])
+        XCTAssertEqual(viewModel.nearbyPriceIndices(for: 3), [1, 2, 4, 5])
+        XCTAssertEqual(viewModel.nearbyPriceIndices(for: 5), [3, 4])
+        XCTAssertEqual(viewModel.nearbyPriceIndices(for: 9), [])
     }
 
     func testRemoveItemDropsRowAndRecomputesTotals() {
@@ -218,5 +263,28 @@ final class ScannerViewModelTests: XCTestCase {
 
         XCTAssertEqual(viewModel.parsedReceipt?.items.count, 1)
         XCTAssertEqual(viewModel.parsedReceipt?.subtotal, 2.00)
+    }
+
+    func testImageWithNoRecognizedTextSurfacesErrorInsteadOfEmptyReview() async {
+        let blank = ReceiptScanResult(rawText: " \n ", rows: [], tableItems: nil)
+        let viewModel = ScannerViewModel(scanner: FakeReceiptScanner(outcome: .success(blank)))
+
+        viewModel.processImage(makeImage())
+        await viewModel.currentTask?.value
+
+        XCTAssertNil(viewModel.parsedReceipt)
+        XCTAssertEqual(viewModel.errorMessage, ScannerViewModel.noTextInImageMessage)
+        XCTAssertFalse(viewModel.isScanning)
+    }
+
+    func testUnreadablePDFDataSurfacesError() async {
+        let viewModel = ScannerViewModel(scanner: FakeReceiptScanner(outcome: .failure(FakeScannerError())))
+
+        viewModel.processPDF(data: Data("not a pdf".utf8))
+        await viewModel.currentTask?.value
+
+        XCTAssertNil(viewModel.parsedReceipt)
+        XCTAssertNotNil(viewModel.errorMessage)
+        XCTAssertFalse(viewModel.isScanning)
     }
 }

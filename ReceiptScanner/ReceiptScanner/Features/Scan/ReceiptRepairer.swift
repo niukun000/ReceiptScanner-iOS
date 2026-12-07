@@ -1,5 +1,7 @@
 import Foundation
 import FoundationModels
+import ReceiptParsing
+
 
 /// One instruction to move a price that OCR placed on the wrong line onto the
 /// line of the item it belongs to. Line numbers index `TextRow`s, which are
@@ -91,8 +93,31 @@ enum RowRepair {
         guard let edited = apply(moves, to: rows) else { return nil }
         let rawText = edited.map(\.text).joined(separator: "\n")
         var parsed = ReceiptParser.parse(rawText: rawText, rows: edited)
-        guard parsed.validationWarning == nil, !parsed.subtotalIsSynthesized,
-              let subtotal = parsed.subtotal else { return nil }
+
+        // Normally the parser's own check (no validationWarning, a real
+        // printed SUBTOTAL) already guarantees the item sum matches the
+        // subtotal. But when the shift carried the SUBTOTAL line's own value
+        // away too, the printed subtotal can still come back missing or
+        // wrong even after an otherwise-correct repair. When the subtotal
+        // isn't clear or is clearly wrong, fall back to TOTAL - TAX as the
+        // true subtotal and confirm it against either the item sum or
+        // whatever subtotal-like value the parser did read.
+        let subtotal: Double
+        if !parsed.subtotalIsSynthesized, parsed.validationWarning == nil, let stated = parsed.subtotal {
+            subtotal = stated
+        } else if !parsed.totalIsSynthesized, let tax = parsed.tax, let total = parsed.total {
+            let calculatedSubtotal = round(parsed.items.reduce(0) { $0 + $1.price + ($1.discount ?? 0) } * 100) / 100
+            let totalMinusTax = round((total - tax) * 100) / 100
+            if abs(calculatedSubtotal - totalMinusTax) < 0.005 {
+                subtotal = calculatedSubtotal
+            } else if let stated = parsed.subtotal, abs(stated - totalMinusTax) < 0.005 {
+                subtotal = stated
+            } else {
+                return nil
+            }
+        } else {
+            return nil
+        }
 
         let subtotalIsUnchanged = abs(subtotal - expectedSubtotal) < 0.005
         let correctedSummaryBalances: Bool
@@ -107,6 +132,10 @@ enum RowRepair {
         // one contiguous block shifted down by exactly one row through
         // SUBTOTAL, TAX, and TOTAL, and the corrected arithmetic balances.
         guard subtotalIsUnchanged || correctedSummaryBalances else { return nil }
+        parsed.subtotal = subtotal
+        parsed.subtotalIsSynthesized = false
+        parsed.validationWarning = nil
+        parsed.difference = nil
         parsed.wasAIRepaired = true
         return (parsed, edited)
     }
